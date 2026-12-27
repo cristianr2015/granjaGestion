@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Campo · Gestión de granja</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js?v=expense-user" defer></script>
+</head>
+<body>
+  <main id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div>Campo<small>Gestión de granja</small></div></div>
+      <h1>Ingresá a tu granja</h1>
+      <label>Usuario<input name="username" autocomplete="username" maxlength="60" required></label>
+      <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Iniciar sesión</button>
+      <p id="login-status" class="status" role="status"></p>
+    </form>
+  </main>
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div>Campo<small>Gestión de granja</small></div></div>
+      <nav aria-label="Secciones">
+        <button data-view="dashboard"><span aria-hidden="true">▦</span> Tablero</button>
+        <button data-view="animals"><span aria-hidden="true">◇</span> Animales</button>
+        <button data-view="animalSales"><span aria-hidden="true">◷</span> Reservas y ventas</button>
+        <button data-view="raffles"><span aria-hidden="true">♧</span> Rifas y sorteos</button>
+        <button data-view="cash"><span aria-hidden="true">$</span> Caja</button>
+        <button data-view="forage"><span aria-hidden="true">≋</span> Alimentos</button>
+        <button data-view="history"><span aria-hidden="true">◷</span> Movimientos</button>
+        <button data-view="activity"><span aria-hidden="true">◎</span> Actividad</button>
+        <button data-view="contributions"><span aria-hidden="true">$</span> Aportes</button>
+        <button data-view="settings"><span aria-hidden="true">⚙</span> Configuración</button>
+        <button data-view="users" id="users-nav" hidden><span aria-hidden="true">◎</span> Usuarios</button>
+      </nav>
+      <div class="account"><span id="account-name"></span><button id="change-password" type="button">Cambiar contraseña</button><button id="logout" type="button">Cerrar sesión</button></div>
+    </aside>
+    <main class="main">
+      <p id="app-status" class="status" role="status"></p>
+      <section id="content" aria-labelledby="section-title"></section>
+    </main>
+  </div>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="editor-form">
+      <header class="dialog-heading"><h2 id="editor-title"></h2><button id="close-editor" class="close" type="button" aria-label="Cerrar">×</button></header>
+      <div id="editor-fields" class="fields"></div>
+      <p id="editor-status" class="status" role="status"></p>
+      <footer class="actions"><button id="cancel-editor" type="button" class="secondary">Cancelar</button><button id="submit-editor" type="submit" class="primary">Guardar</button></footer>
+    </form>
+  </dialog>
+  <dialog id="raffle-dialog" class="raffle-dialog" aria-labelledby="raffle-title">
+    <form method="dialog"><header class="dialog-heading">
+      <h2 id="raffle-title"></h2><button class="close" aria-label="Cerrar rifa">×</button>
+    </header></form>
+    <p id="raffle-status" role="status"></p>
+    <div id="raffle-content"></div>
+  </dialog>
+  <dialog id="feed-purchases" class="feed-purchases" aria-labelledby="feed-purchases-title">
+    <form method="dialog"><header class="dialog-heading">
+      <h2 id="feed-purchases-title"></h2><button class="close" aria-label="Cerrar detalle">×</button>
+    </header></form>
+    <div id="feed-purchases-content" aria-live="polite"></div>
+  </dialog>
+  <div id="toasts" class="toasts" role="status" aria-live="polite" aria-relevant="additions"></div>
+</body>
+</html>
