@@ -80,7 +80,8 @@ const activityNames = {
   updateWeightedSaleStatus:'Cambio de estado de venta',createExpense:'Gasto general',cashTransfer:'Transferencia',cashAdjustment:'Ajuste manual de caja',
   saveOpening:'Saldos iniciales',createContribution:'Aporte',savePartner:'Guardado de socio',saveSpecies:'Guardado de especie',
   deleteSpecies:'Eliminación de especie',saveSMTP:'Configuración SMTP',saveTelegram:'Configuración de Telegram',
-  saveTheme:'Cambio de tema',createUser:'Alta de usuario',changePassword:'Cambio de contraseña',
+  saveTheme:'Cambio de tema',saveLogo:'Cambio de logo',resetLogo:'Restauración del logo',
+  createUser:'Alta de usuario',changePassword:'Cambio de contraseña',
   updateUser:'Edición de usuario',deleteUser:'Eliminación de usuario',resetUserPassword:'Restablecimiento de contraseña',
   assignSaleSeller:'Asignación de vendedor',
   editFarmSale:'Edición de reserva o venta',deleteFarmSale:'Eliminación de reserva o venta',
@@ -119,6 +120,20 @@ async function api(action, form, params = {}) {
   }
   return data;
 }
+
+const logoURL = '/api?action=logo';
+function refreshLogo() {
+  const image = new Image();
+  image.alt = '';
+  image.onload = () => {
+    document.querySelectorAll('.brand .brand-mark').forEach(mark => mark.replaceChildren(image.cloneNode()));
+  };
+  image.onerror = () => {
+    document.querySelectorAll('.brand .brand-mark').forEach(mark => { mark.textContent = '✦'; });
+  };
+  image.src = logoURL;
+}
+refreshLogo();
 
 function sessionView() {
   const user = state.session?.user;
@@ -566,6 +581,20 @@ function settings() {
           <button type="submit" class="primary">Guardar tema</button>
         </form>
       </section>
+      ${admin ? `<section class="panel logo-panel"><h2>Logo de la granja</h2>
+        <form id="logo-form" class="settings-form">
+          <div class="logo-preview">
+            <img id="logo-preview" alt="Vista previa del logo" ${state.settings.hasLogo ? 'src="' + logoURL + '"' : 'hidden'}>
+            <span class="brand-mark" aria-hidden="true" ${state.settings.hasLogo ? 'hidden' : ''}>✦</span>
+          </div>
+          <label>Imagen del logo<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required></label>
+          <p class="integration-help">JPEG, PNG o WebP de hasta 5 MB. Se verá en el acceso y el menú web de todos los usuarios.</p>
+          <div class="actions">
+            <button class="primary" type="submit">Guardar logo</button>
+            ${state.settings.hasLogo ? '<button class="secondary" type="submit" value="reset" formnovalidate>Restaurar original</button>' : ''}
+          </div>
+        </form>
+      </section>` : ''}
       <section class="panel"><header class="panel-heading"><h2>Socios</h2>${admin ? button('+ Nuevo socio', 'savePartner') : ''}</header>
         ${table(admin ? ['Socio', 'Estado', 'Acciones'] : ['Socio', 'Estado'], partners.map((partner) => [
           escape(partner.name), Number(partner.active) ? '<span class="badge">Activo</span>' : 'Inactivo',
@@ -1136,6 +1165,23 @@ $('#content').addEventListener('click', async (event) => {
 });
 $('#content').addEventListener('change', async (event) => {
   const select = event.target;
+  if (select.form?.id === 'logo-form' && select.name === 'photo') {
+    const file = select.files[0];
+    const preview = $('#logo-preview');
+    if (file?.size > 5 * 1024 * 1024) {
+      select.value = '';
+      showToast('El logo debe pesar hasta 5 MB.', 'error');
+    }
+    const chosen = select.files[0];
+    const url = chosen ? URL.createObjectURL(chosen) : '';
+    preview.hidden = !chosen && !state.settings.hasLogo;
+    preview.nextElementSibling.hidden = !preview.hidden;
+    if (chosen) {
+      preview.onload = preview.onerror = () => URL.revokeObjectURL(url);
+      preview.src = url;
+    } else if (state.settings.hasLogo) preview.src = logoURL;
+    return;
+  }
   if (select.matches('select[data-seller-sale]')) {
     const sale = state.animalSales?.find((item) => String(item.id) === select.dataset.sellerSale);
     if (!sale) return;
@@ -1197,15 +1243,17 @@ $('#content').addEventListener('submit', async (event) => {
     await loadReport(iso);
     return;
   }
-  const actions = {'theme-form': 'saveTheme', 'smtp-form': 'saveSMTP', 'telegram-form': 'saveTelegram'};
+  const actions = {'theme-form': 'saveTheme', 'smtp-form': 'saveSMTP', 'telegram-form': 'saveTelegram',
+    'logo-form': event.submitter?.value === 'reset' ? 'resetLogo' : 'saveLogo'};
   const action = actions[form.id];
   if (!action) return;
   event.preventDefault();
   const submit = event.submitter;
-  const fields = new FormData(form);
+  const fields = action === 'resetLogo' ? new FormData() : new FormData(form);
   if (submit) submit.disabled = true;
   try {
     await api(action, fields);
+    if (form.id === 'logo-form') refreshLogo();
     showToast('Configuración guardada.');
     await refresh();
   } catch (error) {

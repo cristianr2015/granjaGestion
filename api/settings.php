@@ -16,7 +16,8 @@ function settingsData(PDO $db, array $user): array {
         if ($mail) $mail['recipients'] = json_decode($mail['recipients'], true, 512, JSON_THROW_ON_ERROR);
         $telegram = query($db, 'SELECT chat_id,stock_alerts FROM telegram_settings WHERE id=1')->fetch() ?: null;
     }
-    return ['theme' => $theme ?: 'light', 'partners' => $partners, 'species' => $species, 'mail' => $mail,
+    $hasLogo = (bool)query($db, 'SELECT 1 FROM farm_brand WHERE id=1')->fetchColumn();
+    return ['hasLogo' => $hasLogo, 'theme' => $theme ?: 'light', 'partners' => $partners, 'species' => $species, 'mail' => $mail,
         'telegram' => $telegram, 'sellers' => $sellers];
 }
 

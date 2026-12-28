@@ -24,6 +24,18 @@ h3 { font-size: 1.05rem; }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 1.55rem; font-weight: 750; letter-spacing: -.055em; line-height: 1; }
 .brand small { font-size: .74rem; display: block; margin-top: 6px; font-weight: 500; letter-spacing: 0; opacity: .82; }
 .brand-mark { background: #cfdfb3; color: var(--forest); width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; flex: 0 0 42px; }
+.brand-mark:has(img) { background: transparent; width: 56px; height: 56px; flex-basis: 56px; }
+.brand-mark img, .logo-preview img { width: 100%; height: 100%; object-fit: contain; }
+.logo-preview { display: grid; place-items: center; width: 100%; height: 120px; padding: 10px;
+  background: #f5f6f0; border: 1px solid var(--border); border-radius: 14px; grid-template-rows: minmax(0,1fr); }
+.logo-panel { grid-column: 1 / -1; }
+.logo-panel .settings-form { grid-template-columns: 120px minmax(0,1fr); align-items: center; }
+.logo-panel .logo-preview { grid-row: 1 / 4; }
+.logo-panel .integration-help { margin: 0; font-size: .9rem; }
+@media (max-width: 650px) {
+  .logo-panel .settings-form { grid-template-columns: minmax(0,1fr); }
+  .logo-panel .logo-preview { grid-row: auto; }
+}
 .sidebar nav { display: grid; gap: 6px; margin: 45px 0 35px; }
 .sidebar button { color: inherit; text-align: left; border: 0; background: transparent; border-radius: 7px; padding: 10px 12px; }
 .sidebar nav button span { display: inline-block; width: 24px; color: #c2d6aa; }

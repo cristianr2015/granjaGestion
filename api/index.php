@@ -14,7 +14,6 @@ header('Cache-Control: no-store');
 session_name('CAMPOSESSION');
 session_set_cookie_params(['path' => '/', 'httponly' => true, 'samesite' => 'Strict',
     'secure' => ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https']);
-session_start();
 
 function respond(array $data, int $status = 200): never {
     http_response_code($status);
@@ -224,6 +223,18 @@ $db = null;
 try {
     $method = $_SERVER['REQUEST_METHOD'];
     $action = $_GET['action'] ?? 'session';
+    // Only the shared logo is public so it can appear on the sign-in screen.
+    if ($method === 'GET' && $action === 'logo') {
+        $brand = query(connectDatabase(), 'SELECT logo,mime_type FROM farm_brand WHERE id=1')->fetch();
+        if (!$brand) {
+            http_response_code(204);
+            exit;
+        }
+        header('Content-Type: ' . $brand['mime_type']);
+        echo $brand['logo'];
+        exit;
+    }
+    session_start();
     $csrf = $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
     if (isset($_SESSION['user'])) {
         $db = connectDatabase();
@@ -325,7 +336,7 @@ try {
         exit;
     }
     if ($method !== 'POST') respond(['error' => 'Operación no disponible.'], 404);
-    $adminActions = ['saveSMTP','testSMTP','savePartner','saveSpecies','deleteSpecies','saveTelegram','testTelegram','findTelegramChats','saveOpening'];
+    $adminActions = ['saveSMTP','testSMTP','savePartner','saveSpecies','deleteSpecies','saveTelegram','testTelegram','findTelegramChats','saveOpening','saveLogo','resetLogo'];
     $userActions = ['createUser','updateUser','deleteUser','resetUserPassword'];
     if (in_array($action, [...$adminActions,...$userActions], true) && !$_SESSION['user']['admin']) {
         respond(['error' => 'Esta acción requiere acceso de administración.'], 403);
@@ -373,6 +384,20 @@ try {
             $ticketId = amount('ticket_id',0,true);
             $ticketDetail = updateRaffleTicket($db,$ticketId);
             [$auditEntity,$auditId] = ['raffle_ticket',$ticketId];
+            break;
+        case 'saveLogo':
+            [$logo, $type] = photoUpload();
+            if (!$logo) throw new DomainException('Seleccioná una imagen para el logo.');
+            $dimensions = @getimagesizefromstring($logo);
+            if (!$dimensions || $dimensions['mime'] !== $type || !$dimensions[0] || !$dimensions[1] ||
+                $dimensions[0] > 4096 || $dimensions[1] > 4096) {
+                throw new DomainException('Usá una imagen válida de hasta 4096 × 4096 píxeles.');
+            }
+            query($db, 'INSERT INTO farm_brand (id,logo,mime_type) VALUES (1,?,?)
+                ON DUPLICATE KEY UPDATE logo=?,mime_type=?', [$logo,$type,$logo,$type]);
+            break;
+        case 'resetLogo':
+            query($db, 'DELETE FROM farm_brand WHERE id=1');
             break;
         case 'saveTheme':
             $theme = field('theme',5);
