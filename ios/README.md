@@ -1,5 +1,7 @@
 # Campo para iOS
 
+La barra inferior ofrece Tablero, Reservas, Caja, Agenda y Menú. En Menú → Cambiar logo podés elegir una foto para el encabezado de este iPhone. El ícono de la app usa el logo de La Tranquera incluido en la compilación.
+
 Requiere iOS 17 o posterior y conexión a Internet. Campo usa la cuenta y los datos del servidor habitual. Agenda reúne entregas pendientes y próximos sorteos. Deslizá hacia abajo para actualizar. Tocá el calendario para revisar y guardar un evento de día completo.
 
 ## Probar en una Mac

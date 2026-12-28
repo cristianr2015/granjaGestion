@@ -9,9 +9,28 @@ struct ReportFile: Identifiable {
 }
 
 @MainActor
+private final class NavigationBridge: NSObject, WKScriptMessageHandler {
+    weak var web: CampoWeb?
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame,
+              message.frameInfo.securityOrigin.host == CampoWeb.origin.host,
+              let data = message.body as? [String: String] else { return }
+        web?.account = data["account"] ?? ""
+        web?.section = data["section"] ?? ""
+        web?.admin = data["admin"] == "yes"
+        web?.dialogOpen = data["dialog"] == "yes"
+    }
+}
+
+@MainActor
 final class CampoWeb: NSObject, ObservableObject, WKNavigationDelegate, WKDownloadDelegate {
     nonisolated static let origin = URL(string: "https://campo.neoprintcardales.com.ar/")!
     let page: WKWebView
+    @Published var account = ""
+    @Published var section = ""
+    @Published var admin = false
+    @Published var dialogOpen = false
     @Published var failed = false
     @Published var loading = true
     @Published var downloadFailed = false
@@ -25,11 +44,70 @@ final class CampoWeb: NSObject, ObservableObject, WKNavigationDelegate, WKDownlo
     override init() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        let bridge = NavigationBridge()
+        config.userContentController.add(bridge, name: "campo")
+        config.userContentController.addUserScript(WKUserScript(
+            source: Self.mobileLayout, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         page = WKWebView(frame: .zero, configuration: config)
         super.init()
+        bridge.web = self
         page.navigationDelegate = self
         page.allowsBackForwardNavigationGestures = true
         page.load(URLRequest(url: Self.origin))
+    }
+
+    private static let mobileLayout = """
+    (() => {
+        const workspace = document.querySelector('#workspace');
+        const sidebar = document.querySelector('.sidebar');
+        if (!workspace || !sidebar) return;
+        const style = document.createElement('style');
+        style.textContent = `
+            .workspace { display: block; min-height: 0; }
+            .sidebar { display: none; }
+            .main { padding: 20px 16px 28px; }
+            .page-heading { gap: 12px; margin-bottom: 18px; }
+            h1 { font-size: 1.86rem; letter-spacing: -.04em; }
+            .metric, .panel, .sale-card, .lot-card, .raffle-card { border-radius: 18px; }
+            .metrics, .charts, .alert-grid, .lot-grid { gap: 12px; }
+            .primary, .secondary, .close { min-height: 44px; border-radius: 12px; }
+            input, select, textarea { font-size: 16px; }
+            .login { min-height: 100dvh; padding: 20px; }
+            .login-card .brand { display: none; }
+            .login-card h1 { margin: 0; font-size: 1.75rem; }
+            .login-card { border-radius: 24px; }
+            dialog { max-height: 90dvh; }
+            @media (max-width: 380px) { .metrics { grid-template-columns: minmax(0, 1fr); } }
+        `;
+        document.head.append(style);
+        const update = () => {
+            const active = sidebar.querySelector('[aria-current="page"]');
+            window.webkit.messageHandlers.campo.postMessage({
+                account: workspace.hidden ? '' : sidebar.querySelector('#account-name').textContent,
+                section: workspace.hidden ? '' : active?.dataset.view || 'dashboard',
+                dialog: document.querySelector('dialog[open]') ? 'yes' : 'no',
+                admin: workspace.hidden || sidebar.querySelector('#users-nav').hidden ? 'no' : 'yes'
+            });
+        };
+        const observer = new MutationObserver(update);
+        observer.observe(workspace, {attributes: true, attributeFilter: ['hidden']});
+        document.querySelectorAll('dialog').forEach(dialog =>
+            observer.observe(dialog, {attributes: true, attributeFilter: ['open']}));
+        observer.observe(sidebar, {subtree: true, attributes: true, childList: true,
+            attributeFilter: ['hidden', 'aria-current']});
+        update();
+    })();
+    """
+
+    func navigate(_ key: String) {
+        guard !account.isEmpty else { return }
+        let selector = ["logout", "change-password"].contains(key) ? "#\(key)" : "[data-view='\(key)']"
+        page.callAsyncJavaScript("""
+            const button = document.querySelector(selector);
+            if (!button || button.hidden || document.querySelector('dialog[open]')) return;
+            button.click();
+            if (button.dataset.view) window.scrollTo(0, 0);
+            """, arguments: ["selector": selector], in: nil, contentWorld: .page, completionHandler: nil)
     }
 
     func reload() {
