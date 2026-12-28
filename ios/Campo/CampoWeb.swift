@@ -107,7 +107,7 @@ final class CampoWeb: NSObject, ObservableObject, WKNavigationDelegate, WKDownlo
             if (!button || button.hidden || document.querySelector('dialog[open]')) return;
             button.click();
             if (button.dataset.view) window.scrollTo(0, 0);
-            """, arguments: ["selector": selector], in: nil, contentWorld: .page, completionHandler: nil)
+            """, arguments: ["selector": selector], in: nil, in: .page, completionHandler: nil)
     }
 
     func reload() {
