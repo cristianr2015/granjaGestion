@@ -29,7 +29,10 @@ struct CampoBrowser: View {
     }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            if web.account.isEmpty && !web.loading && !web.failed {
+                brand.padding(.vertical, 12)
+            }
             WebPage(web: web)
                 .overlay {
                     if web.failed {
@@ -45,13 +48,6 @@ struct CampoBrowser: View {
                         ProgressView().padding().background(.regularMaterial, in: Capsule())
                     }
                 }
-                .toolbar {
-                    ToolbarItem(placement: .principal) { brand }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Recargar", systemImage: "arrow.clockwise") { web.reload() }
-                    }
-                }
-                .navigationBarTitleDisplayMode(.inline)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if !web.account.isEmpty {
                         HStack(spacing: 0) {
@@ -149,6 +145,10 @@ private struct FarmMenu: View {
                     }
                 }
                 Section("Cuenta") {
+                    Button("Recargar", systemImage: "arrow.clockwise") {
+                        dismiss()
+                        web.reload()
+                    }
                     row("Cambiar contraseña", "key", "change-password")
                     Button(role: .destructive) { logout = true } label: {
                         Label("Cerrar sesión", systemImage: "rectangle.portrait.and.arrow.right")

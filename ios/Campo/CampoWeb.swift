@@ -64,7 +64,7 @@ final class CampoWeb: NSObject, ObservableObject, WKNavigationDelegate, WKDownlo
         const style = document.createElement('style');
         style.textContent = `
             .workspace { display: block; min-height: 0; }
-            .sidebar { display: none; }
+            #workspace > .sidebar { display: none !important; }
             .main { padding: 20px 16px 28px; }
             .page-heading { gap: 12px; margin-bottom: 18px; }
             h1 { font-size: 1.86rem; letter-spacing: -.04em; }
