@@ -215,10 +215,16 @@ const heading = (title, detail, action = '') =>
   `<header class="page-heading"><div><h1 id="section-title">${title}</h1><p>${detail}</p></div>${action}</header>`;
 const empty = (message) => `<p class="empty">${message}</p>`;
 const lowStock = (item) => Number(item.stock) <= Number(item.minimum);
-const table = (columns, rows, message) => rows.length
-  ? `<div class="table-wrap"><table><thead><tr>${columns.map((name) => `<th scope="col">${name}</th>`).join('')}</tr></thead><tbody>
-      ${rows.map((cells) => `<tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
-  : empty(message);
+function table(columns, rows, message, layout = '') {
+  if (!rows.length) return empty(message);
+  const headings = columns.map((name) => `<th scope="col">${escape(name)}</th>`).join('');
+  const body = rows.map((cells) => {
+    const values = cells.map((cell, index) =>
+      `<td data-label="${escape(columns[index])}"><div class="record-value">${cell}</div></td>`).join('');
+    return `<tr>${values}</tr>`;
+  }).join('');
+  return `<div class="table-wrap ${layout}"><table><thead><tr>${headings}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
 
 function dashboard(data) {
   const month = data.months.at(-1);
@@ -327,7 +333,7 @@ function forage(data) {
       lowStock(item) ? '<span class="badge alert">Stock bajo</span>' : '<span class="badge">Disponible</span>',
       `<div class="actions">${button('Cambiar mínimo', 'updateMinimum', item.id)}${button('Cargar compra', 'purchase', item.id, true)}
         ${button('Ver detalle', 'feedPurchases', item.id)}</div>`,
-    ]), 'Cargá un forraje para registrar su stock inicial y su precio.');
+    ]), 'Cargá un forraje para registrar su stock inicial y su precio.', 'feed-records');
 }
 
 let feedDetailRequest = 0;
@@ -661,7 +667,10 @@ function chart(canvas, months, series, formatter) {
     });
     ctx.textAlign = 'center';
     ctx.fillStyle = colors.getPropertyValue('--muted').trim();
-    ctx.fillText(dateText(item.month), center, height - 5, Math.max(1,column - 2));
+    const label = column < 50 ? item.month.slice(-2) : dateText(item.month);
+    if (column >= 23 || index % 2 === 0) {
+      ctx.fillText(label, center, height - 5, Math.max(1, column - 2));
+    }
   });
 }
 

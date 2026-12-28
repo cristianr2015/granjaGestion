@@ -254,3 +254,104 @@ dialog footer { justify-content: end; }
 [data-theme="dark"] .status { color: #f1bc97; }
 [data-theme="dark"] .legend .key { background: #70a385; }
 [data-theme="dark"] .legend .key.gold { background: #c78f3e; }
+
+/* On narrow screens a record stays together, including its actions. */
+@media (max-width: 850px) {
+  :root { --card: #fff; --subtle: #f0f5ee; }
+  :root[data-theme="dark"] { --card: #202c24; --subtle: #293a30; }
+  .main { padding: 20px 16px 32px; overflow-wrap: anywhere; }
+  .page-heading { align-items: start; gap: 14px; margin-bottom: 20px; }
+  .page-heading h1 { font-size: 1.92rem; letter-spacing: -.045em; }
+  .page-heading p { margin-top: 6px; font-size: .94rem; }
+  .page-heading > .actions, .page-heading > .primary, .page-heading > .secondary { width: 100%; }
+  .page-heading > .actions .primary { order: -1; flex-basis: 100%; }
+  .actions > button { flex: 1 1 auto; }
+  .primary, .secondary, .close, .report-controls a { min-height: 44px; border-radius: 12px; }
+  .close { min-width: 44px; }
+  input, select, textarea { min-height: 44px; font-size: 16px; }
+  input[type="checkbox"] { min-height: 22px; min-width: 22px; }
+  .metrics, .charts, .history, .sale-grid, .lot-grid, .settings-grid { gap: 14px; }
+  .metric, .panel, .alert-card, .empty { border-radius: 18px; }
+  .panel, .lot-body { padding: 16px; }
+  .lot { padding: 0; }
+  .metric, .panel, .history > section, .sale-card-header > div, .lot header > div { min-width: 0; }
+  .metric { padding: 15px; }
+  .metric strong, .record-value, .sale-total { font-variant-numeric: tabular-nums; }
+  .metric-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+  .metric-list li strong, .metric-breakdown .metric-list strong { font-size: .97rem; }
+  .metric-breakdown .metric-list { font-size: .92rem; }
+  .dashboard-metrics .dashboard-cash { min-height: 118px; }
+  .dashboard-cash strong { font-size: 1.82rem; }
+  .dashboard-metrics .animal-availability, .dashboard-metrics .metric-breakdown { grid-column: 1 / -1; }
+  .dashboard-metrics > .metric:not(.metric-breakdown) { grid-column: 1 / -1; }
+  .cash-metrics { grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
+  .lot header { flex-wrap: wrap; }
+  .lot dt, .sale-card dt, .sale-card .muted { font-size: .9rem; }
+  .sale-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-block: 16px; }
+  .sale-filter, .sale-seller, .settings-form > label { width: 100%; }
+  .sale-total { border-radius: 12px; }
+  .sale-management > button { flex-basis: 26%; padding-inline: 6px; }
+  .report-controls { gap: 14px; }
+  .report-controls form, .report-controls a { width: 100%; }
+  .report-controls form label { flex: 1 1 120px; }
+  .report-controls input { width: 100%; }
+  .report-controls a { text-align: center; }
+  .report-total { font-size: 1.45rem; }
+  .settings-form { justify-items: stretch; }
+  .settings-form .fields { grid-template-columns: minmax(0, 1fr); }
+  .dialog-heading { position: sticky; top: 0; background: var(--card); padding-block: 8px; z-index: 1; }
+  dialog { padding: 8px 16px 18px; border-radius: 20px; overflow-wrap: anywhere; max-height: 92dvh; }
+  .dialog-heading h2 { min-width: 0; }
+  .raffle-numbers { grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr)); }
+  .raffle-ticket { min-height: 72px; border-radius: 12px; }
+  summary { padding: 12px 0; font-size: .94rem; }
+  .toasts { inset: auto 12px 12px; width: auto; }
+
+  .table-wrap, [data-theme="dark"] .table-wrap { border: 0; background: transparent; overflow: visible; }
+  .table-wrap table { display: block; font-size: .96rem; }
+  .table-wrap thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .table-wrap tbody { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  .table-wrap tr {
+    display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0;
+    padding: 14px 16px; background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; box-shadow: 0 3px 10px #18382b08;
+  }
+  .table-wrap td, .report-panel td:last-child {
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
+    gap: 4px 12px; padding: 9px 0; min-width: 0; border: 0; white-space: normal;
+  }
+  .table-wrap td + td { border-top: 1px solid var(--border); }
+  .table-wrap td::before {
+    content: attr(data-label); color: var(--muted); font-size: .86rem; font-weight: 550;
+    flex: 1 1 36%; min-width: 0;
+  }
+  .record-value { flex: 1 1 52%; text-align: right; min-width: 0; font-weight: 600; }
+  .table-wrap td:first-child { padding-top: 0; font-size: 1.1rem; }
+  .table-wrap td:first-child .record-value { text-align: left; font-weight: 750; }
+  .table-wrap td:first-child::before, .table-wrap td[data-label="Acciones"]::before { content: none; }
+  .table-wrap td:last-child { padding-bottom: 0; }
+  .table-wrap td[data-label="Acciones"] { padding-top: 12px; }
+  .table-wrap td[data-label="Acciones"] .record-value > button { width: 100%; }
+  .table-wrap td[data-label="Motivo"] .record-value { white-space: pre-wrap; }
+  .panel .table-wrap tr, .lot .table-wrap tr { background: var(--subtle); box-shadow: none; padding: 12px; }
+  .feed-records tr { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; }
+  .feed-records td { grid-column: 1 / -1; }
+  .feed-records td:first-child { grid-column: 1; }
+  .feed-records td:nth-child(5) { grid-column: 2; grid-row: 1; padding-top: 0; border: 0; }
+  .feed-records td:nth-child(5)::before { content: none; }
+  .feed-records td:nth-child(2) .record-value { font-size: 1.35rem; color: var(--leaf); font-weight: 750; }
+  .feed-records .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .feed-records .primary { grid-row: 1; grid-column: 1 / -1; }
+  .feed-records .secondary { padding-inline: 5px; font-size: .9rem; }
+}
+@media (max-width: 480px) {
+  .main { padding-inline: 14px; }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .panel, .lot-body { padding: 14px; }
+  .lot { padding: 0; }
+  .table-wrap td::before { flex-basis: 38%; }
+  .table-wrap .record-value { flex-basis: 50%; }
+  .dashboard-charts canvas { height: 184px; }
+}
