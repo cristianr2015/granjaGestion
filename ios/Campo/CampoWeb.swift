@@ -65,25 +65,9 @@ final class CampoWeb: NSObject, ObservableObject, WKNavigationDelegate, WKDownlo
         const workspace = document.querySelector('#workspace');
         const sidebar = document.querySelector('.sidebar');
         if (!workspace || !sidebar) return;
-        const style = document.createElement('style');
-        style.textContent = `
-            .workspace { display: block; min-height: 0; }
-            #workspace > .sidebar { display: none !important; }
-            .main { padding: 20px 16px 28px; }
-            .page-heading { gap: 12px; margin-bottom: 18px; }
-            h1 { font-size: 1.86rem; letter-spacing: -.04em; }
-            .metric, .panel, .sale-card, .lot-card, .raffle-card { border-radius: 18px; }
-            .metrics, .charts, .alert-grid, .lot-grid { gap: 12px; }
-            .primary, .secondary, .close { min-height: 44px; border-radius: 12px; }
-            input, select, textarea { font-size: 16px; }
-            .login { min-height: 100dvh; padding: 20px; }
-            .login-card .brand { display: none; }
-            .login-card h1 { margin: 0; font-size: 1.75rem; }
-            .login-card { border-radius: 24px; }
-            dialog { max-height: 90dvh; }
-            @media (max-width: 380px) { .metrics { grid-template-columns: minmax(0, 1fr); } }
-        `;
-        document.head.append(style);
+        // Campo's CSP blocks inline styles. Its stylesheet already hides [hidden].
+        // Keep the buttons in the DOM so native navigation can trigger their handlers.
+        sidebar.hidden = true;
         const update = () => {
             const active = sidebar.querySelector('[aria-current="page"]');
             window.webkit.messageHandlers.campo.postMessage({
