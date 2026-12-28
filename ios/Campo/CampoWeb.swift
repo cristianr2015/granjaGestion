@@ -20,6 +20,7 @@ private final class NavigationBridge: NSObject, WKScriptMessageHandler {
         web?.section = data["section"] ?? ""
         web?.admin = data["admin"] == "yes"
         web?.dialogOpen = data["dialog"] == "yes"
+        web?.needsLogin = data["login"] == "yes"
     }
 }
 
@@ -31,6 +32,9 @@ final class CampoWeb: NSObject, ObservableObject, WKNavigationDelegate, WKDownlo
     @Published var section = ""
     @Published var admin = false
     @Published var dialogOpen = false
+    @Published var needsLogin = false
+    @Published var faceUser = FaceVault.user
+    @Published var loginMessage = ""
     @Published var failed = false
     @Published var loading = true
     @Published var downloadFailed = false
@@ -84,6 +88,7 @@ final class CampoWeb: NSObject, ObservableObject, WKNavigationDelegate, WKDownlo
             const active = sidebar.querySelector('[aria-current="page"]');
             window.webkit.messageHandlers.campo.postMessage({
                 account: workspace.hidden ? '' : sidebar.querySelector('#account-name').textContent,
+                login: document.querySelector('#login').hidden ? 'no' : 'yes',
                 section: workspace.hidden ? '' : active?.dataset.view || 'dashboard',
                 dialog: document.querySelector('dialog[open]') ? 'yes' : 'no',
                 admin: workspace.hidden || sidebar.querySelector('#users-nav').hidden ? 'no' : 'yes'
@@ -91,6 +96,7 @@ final class CampoWeb: NSObject, ObservableObject, WKNavigationDelegate, WKDownlo
         };
         const observer = new MutationObserver(update);
         observer.observe(workspace, {attributes: true, attributeFilter: ['hidden']});
+        observer.observe(document.querySelector('#login'), {attributes: true, attributeFilter: ['hidden']});
         document.querySelectorAll('dialog').forEach(dialog =>
             observer.observe(dialog, {attributes: true, attributeFilter: ['open']}));
         observer.observe(sidebar, {subtree: true, attributes: true, childList: true,

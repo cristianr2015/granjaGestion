@@ -30,12 +30,14 @@ struct CampoBrowser: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if web.account.isEmpty && !web.loading && !web.failed {
+            if web.needsLogin && !web.loading && !web.failed {
                 brand.padding(.vertical, 12)
             }
             WebPage(web: web)
                 .overlay {
-                    if web.failed {
+                    if web.needsLogin && !web.loading && !web.failed {
+                        FaceLogin(web: web)
+                    } else if web.failed {
                         ContentUnavailableView {
                             Label("No se pudo abrir Campo", systemImage: "wifi.exclamationmark")
                         } description: {
@@ -70,6 +72,14 @@ struct CampoBrowser: View {
         .sheet(isPresented: $menu) { FarmMenu(web: web, logo: $logo) }
         .sheet(item: $web.file) { file in
             ShareFile(url: file.url)
+        }
+        .alert("Face ID", isPresented: Binding(
+            get: { !web.loginMessage.isEmpty },
+            set: { if !$0 { web.loginMessage = "" } }
+        )) {
+            Button("Aceptar") { web.loginMessage = "" }
+        } message: {
+            Text(web.loginMessage)
         }
         .alert("Descarga", isPresented: $web.downloadFailed) {
             Button("Aceptar", role: .cancel) {}
@@ -145,6 +155,12 @@ private struct FarmMenu: View {
                     }
                 }
                 Section("Cuenta") {
+                    if web.faceUser != nil {
+                        Button("Desactivar Face ID", systemImage: "faceid") {
+                            web.forgetFaceID()
+                            dismiss()
+                        }
+                    }
                     Button("Recargar", systemImage: "arrow.clockwise") {
                         dismiss()
                         web.reload()
