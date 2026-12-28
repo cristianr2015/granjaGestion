@@ -1,0 +1,13 @@
+name: Campo iOS
+on:
+  push:
+    branches: [ios]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -project ios/Campo.xcodeproj -scheme Campo -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
