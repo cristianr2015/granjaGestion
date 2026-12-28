@@ -68,7 +68,81 @@ struct FaceVault {
     }
 }
 
-private enum LoginFailure: Error { case biometry, storage, rejected, connection }
+private enum LoginFailure: Error {
+    case biometry, storage, rejected, connection, server(String)
+}
+
+private final class LoginDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+private struct LoginResponse: Decodable {
+    struct User: Decodable { let name: String }
+    let user: User?
+    let csrf: String?
+    let error: String?
+}
+
+private struct CampoSession {
+    let name: String
+    let cookie: HTTPCookie
+
+    static func signIn(user: String, password: String) async throws -> CampoSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.timeoutIntervalForRequest = 20
+        let session = URLSession(configuration: config, delegate: LoginDelegate(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+
+        func request(_ action: String) -> URLRequest {
+            var target = URLComponents(url: CampoWeb.origin.appendingPathComponent("api"),
+                                       resolvingAgainstBaseURL: false)!
+            target.queryItems = [URLQueryItem(name: "action", value: action)]
+            return URLRequest(url: target.url!, cachePolicy: .reloadIgnoringLocalCacheData)
+        }
+
+        func send(_ request: URLRequest) async throws -> (LoginResponse, HTTPCookie) {
+            let (body, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw LoginFailure.connection }
+            if http.statusCode == 401 { throw LoginFailure.rejected }
+            guard let payload = try? JSONDecoder().decode(LoginResponse.self, from: body) else {
+                throw LoginFailure.server("Campo devolvió una respuesta inesperada. Intentá de nuevo.")
+            }
+            guard http.statusCode == 200 else {
+                throw LoginFailure.server(payload.error ?? "No se pudo iniciar sesión. Intentá de nuevo.")
+            }
+            let headers = http.allHeaderFields as? [String: String] ?? [:]
+            let cookies = HTTPCookie.cookies(withResponseHeaderFields: headers, for: request.url!)
+            guard let cookie = cookies.first(where: {
+                $0.name == "CAMPOSESSION" && $0.domain == CampoWeb.origin.host &&
+                $0.path == "/" && $0.isSecure && $0.isHTTPOnly
+            }) else {
+                throw LoginFailure.server("Campo no pudo establecer una sesión segura.")
+            }
+            return (payload, cookie)
+        }
+
+        let (initial, initialCookie) = try await send(request("session"))
+        guard let csrf = initial.csrf, !csrf.isEmpty else { throw LoginFailure.connection }
+        var login = request("login")
+        login.httpMethod = "POST"
+        login.setValue(csrf, forHTTPHeaderField: "X-CSRF-Token")
+        login.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        login.setValue(HTTPCookie.requestHeaderFields(with: [initialCookie])["Cookie"], forHTTPHeaderField: "Cookie")
+        var form = URLComponents()
+        form.queryItems = [URLQueryItem(name: "username", value: user),
+                           URLQueryItem(name: "password", value: password)]
+        login.httpBody = Data(form.percentEncodedQuery!.replacingOccurrences(of: "+", with: "%2B").utf8)
+        let (result, cookie) = try await send(login)
+        guard let name = result.user?.name, !name.isEmpty else { throw LoginFailure.connection }
+        return CampoSession(name: name, cookie: cookie)
+    }
+}
 
 extension CampoWeb {
     func forgetFaceID() {
@@ -80,37 +154,13 @@ extension CampoWeb {
         }
     }
 
-    // Use the web view's cookie store without placing the password in the page or its DOM.
     fileprivate func signIn(user: String, password: String) async throws -> String {
-        guard page.url?.originMatchesCampo == true else { throw LoginFailure.connection }
-        let result = try await page.callAsyncJavaScript("""
-            if (location.origin !== origin) return null;
-            const session = await fetch('/api?action=session', {
-                cache: 'no-store', redirect: 'error', credentials: 'same-origin'
-            });
-            if (!session.ok) return null;
-            const {csrf} = await session.json();
-            const response = await fetch('/api?action=login', {
-                method: 'POST', credentials: 'same-origin', redirect: 'error',
-                headers: {'X-CSRF-Token': csrf}, body: new URLSearchParams({username, password})
-            });
-            if (response.status === 401) return {rejected: true};
-            if (!response.ok) return null;
-            const data = await response.json();
-            return {name: data.user?.name};
-            """, arguments: ["origin": "https://campo.neoprintcardales.com.ar",
-                              "username": user, "password": password],
-            in: nil, in: .defaultClient)
-        guard let info = result as? [String: Any] else { throw LoginFailure.connection }
-        if info["rejected"] as? Bool == true { throw LoginFailure.rejected }
-        guard let name = info["name"] as? String, !name.isEmpty else { throw LoginFailure.connection }
-        return name
-    }
-}
-
-private extension URL {
-    var originMatchesCampo: Bool {
-        scheme == "https" && host == CampoWeb.origin.host && (port == nil || port == 443)
+        let authenticated = try await CampoSession.signIn(user: user, password: password)
+        let store = page.configuration.websiteDataStore.httpCookieStore
+        await withCheckedContinuation { continuation in
+            store.setCookie(authenticated.cookie) { continuation.resume() }
+        }
+        return authenticated.name
     }
 }
 
@@ -212,6 +262,8 @@ struct FaceLogin: View {
             return
         } catch is LAError, LoginFailure.biometry {
             message = "Face ID no está disponible. Podés ingresar con tu contraseña."
+        } catch LoginFailure.server(let detail) {
+            message = detail
         } catch {
             message = "No se pudo conectar con Campo. Revisá tu conexión e intentá de nuevo."
         }
