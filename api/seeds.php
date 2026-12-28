@@ -20,6 +20,12 @@ if ($password !== false && $password !== '') {
 }
 
 $db = connectDatabase();
+if (!$db->query("SHOW COLUMNS FROM users LIKE 'deleted_at'")->fetch()) {
+    $db->exec('ALTER TABLE users ADD deleted_at DATETIME');
+}
+if (!$db->query("SHOW COLUMNS FROM users LIKE 'auth_revision'")->fetch()) {
+    $db->exec('ALTER TABLE users ADD auth_revision INT UNSIGNED NOT NULL DEFAULT 1');
+}
 foreach (explode(';', file_get_contents(__DIR__ . '/settings-schema.sql')) as $statement) {
     if (trim($statement) !== '') $db->exec($statement);
 }
@@ -65,7 +71,7 @@ if (!$db->query('SELECT id FROM animal_species LIMIT 1')->fetchColumn()) {
 }
 $db->exec("INSERT IGNORE INTO animal_species (name) SELECT DISTINCT species FROM lots WHERE species <> ''");
 
-if (!$db->query('SELECT id FROM users WHERE is_admin=1 LIMIT 1')->fetchColumn()) {
+if (!$db->query('SELECT id FROM users WHERE is_admin=1 AND deleted_at IS NULL LIMIT 1')->fetchColumn()) {
     if (!password_get_info($hash)['algo']) {
         throw new RuntimeException('Configurá ADMIN_PASSWORD o ADMIN_PASSWORD_HASH para crear el primer administrador.');
     }

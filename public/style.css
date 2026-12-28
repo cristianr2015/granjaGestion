@@ -162,6 +162,8 @@ button.raffle-ticket:hover { border-color: var(--leaf); }
 [data-theme="dark"] .toast { background: #27382d; color: #e9f4eb; }
 .lot details { margin-bottom: 12px; }
 .actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.actions [data-action="deleteUser"] { color: #a33c32; }
+[data-theme="dark"] .actions [data-action="deleteUser"] { color: #ffaaa0; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
 th, td { padding: 11px 13px; border-bottom: 1px solid var(--border); }

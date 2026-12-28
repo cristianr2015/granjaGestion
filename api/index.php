@@ -70,7 +70,7 @@ function saleStatus(bool $required = true): string {
 
 function selectedUser(PDO $db, string $field): array {
     $id = amount($field,0,true);
-    $user = query($db,'SELECT id,username FROM users WHERE id=? FOR SHARE',[$id])->fetch();
+    $user = query($db,'SELECT id,username FROM users WHERE id=? AND deleted_at IS NULL FOR SHARE',[$id])->fetch();
     if (!$user) throw new DomainException('Seleccioná un usuario válido.');
     return $user;
 }
@@ -92,6 +92,41 @@ function passwordHash(string $password): string {
         throw new DomainException('Usá una contraseña de 12 a 72 bytes.');
     }
     return password_hash($password, PASSWORD_DEFAULT);
+}
+
+function managedPassword(): string {
+    $password = passwordInput();
+    if (!hash_equals($password, passwordInput('password_confirmation'))) {
+        throw new DomainException('Las contraseñas no coinciden.');
+    }
+    return passwordHash($password);
+}
+
+function requestedAdminRole(): int {
+    return match (field('role', 10, false)) {
+        '', 'operator' => 0,
+        'admin' => 1,
+        default => throw new DomainException('Elegí un rol válido.'),
+    };
+}
+
+function currentUser(PDO $db): ?array {
+    $session = $_SESSION['user'] ?? null;
+    if (!$session || !isset($session['id'], $_SESSION['auth_revision'])) return null;
+    $account = query($db, 'SELECT id,username,is_admin,auth_revision FROM users WHERE id=? AND deleted_at IS NULL',
+        [$session['id']])->fetch();
+    if (!$account || (int)$account['auth_revision'] !== $_SESSION['auth_revision']) return null;
+    return ['id'=>(int)$account['id'],'name'=>$account['username'],'admin'=>(bool)$account['is_admin']];
+}
+
+function renameUserHistory(PDO $db, string $old, string $new): void {
+    foreach (['user_preferences'=>'username','activity_log'=>'actor','cash_movements'=>'actor',
+        'partner_expenses'=>'actor'] as $table => $column) {
+        query($db, "UPDATE $table SET $column=? WHERE $column=?", [$new,$old]);
+    }
+    foreach (['cash_movements','partner_expenses'] as $table) {
+        query($db, "UPDATE $table SET spender=? WHERE spender=?", [$new,$old]);
+    }
 }
 
 function photoUpload(): array {
@@ -190,6 +225,11 @@ try {
     $method = $_SERVER['REQUEST_METHOD'];
     $action = $_GET['action'] ?? 'session';
     $csrf = $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+    if (isset($_SESSION['user'])) {
+        $db = connectDatabase();
+        $_SESSION['user'] = currentUser($db);
+        if (!$_SESSION['user']) unset($_SESSION['auth_revision']);
+    }
     if ($method === 'GET' && $action === 'session') {
         respond(['user' => $_SESSION['user'] ?? null, 'csrf' => $csrf]);
     }
@@ -204,17 +244,18 @@ try {
     if (($method !== 'POST' || $action !== 'login') && !isset($_SESSION['user'])) {
         respond(['error' => 'Iniciá sesión para continuar.'], 401);
     }
-    $db = connectDatabase();
+    $db ??= connectDatabase();
     if ($method === 'POST' && $action === 'login') {
         $username = field('username', 60);
         $password = passwordInput();
-        $user = query($db, 'SELECT * FROM users WHERE username=?', [$username])->fetch();
+        $user = query($db, 'SELECT * FROM users WHERE username=? AND deleted_at IS NULL', [$username])->fetch();
         $hash = $user['password_hash'] ?? '$2y$12$IenUnf9Mb9x11kIoLvV5ZOcwnem1QbNZ2dOC2fgwa/nEadp/qPBW2';
         if (!password_verify($password, $hash) || !$user) {
             respond(['error' => 'Usuario o contraseña incorrectos.'], 401);
         }
         session_regenerate_id(true);
-        $_SESSION['user'] = ['name' => $user['username'], 'admin' => (bool)$user['is_admin']];
+        $_SESSION['auth_revision'] = (int)$user['auth_revision'];
+        $_SESSION['user'] = ['id'=>(int)$user['id'],'name' => $user['username'], 'admin' => (bool)$user['is_admin']];
         respond(['user' => $_SESSION['user'], 'csrf' => $_SESSION['csrf'] = bin2hex(random_bytes(32))]);
     }
     if ($method === 'GET' && $action === 'data') respond(snapshot($db));
@@ -230,7 +271,7 @@ try {
             [$before,$actor,$actor])->fetchAll();
         $next = count($events) > 100 ? (string)$events[99]['id'] : null;
         $events = array_slice($events,0,100);
-        $users = $user['admin'] ? query($db, 'SELECT username,is_admin FROM users ORDER BY username')->fetchAll() : [];
+        $users = $user['admin'] ? query($db, 'SELECT id,username,is_admin,deleted_at FROM users ORDER BY username')->fetchAll() : [];
         respond(compact('events','users','next'));
     }
     if ($method === 'GET' && $action === 'cash') respond(cashSnapshot($db));
@@ -285,7 +326,8 @@ try {
     }
     if ($method !== 'POST') respond(['error' => 'Operación no disponible.'], 404);
     $adminActions = ['saveSMTP','testSMTP','savePartner','saveSpecies','deleteSpecies','saveTelegram','testTelegram','findTelegramChats','saveOpening'];
-    if (in_array($action, $adminActions, true) && !$_SESSION['user']['admin']) {
+    $userActions = ['createUser','updateUser','deleteUser','resetUserPassword'];
+    if (in_array($action, [...$adminActions,...$userActions], true) && !$_SESSION['user']['admin']) {
         respond(['error' => 'Esta acción requiere acceso de administración.'], 403);
     }
     if ($action === 'findTelegramChats') {
@@ -314,6 +356,14 @@ try {
     $auditEntity = null;
     $auditId = null;
     $db->beginTransaction();
+    $updatedSession = null;
+    if (in_array($action,$userActions,true)) {
+        query($db, 'SELECT id FROM users WHERE is_admin=1 AND deleted_at IS NULL ORDER BY id FOR UPDATE')->fetchAll();
+        if (!(currentUser($db)['admin'] ?? false)) {
+            $db->rollBack();
+            respond(['error'=>'Tu sesión cambió. Volvé a ingresar.'],401);
+        }
+    }
     switch ($action) {
         case 'createRaffle':
             $raffleName = field('name',120);
@@ -407,9 +457,36 @@ try {
             recordCash($db,$to,$date,'transfer',$value,'Transferencia entre cuentas');
             break;
         case 'createUser':
-            if (!$_SESSION['user']['admin']) respond(['error' => 'Esta acción requiere acceso de administración.'], 403);
-            query($db, 'INSERT INTO users (username,password_hash) VALUES (?,?)',
-                [field('username', 60), passwordHash(passwordInput())]);
+            query($db, 'INSERT INTO users (username,password_hash,is_admin) VALUES (?,?,?)',
+                [field('username',60),isset($_POST['password_confirmation']) ? managedPassword() : passwordHash(passwordInput()),
+                    requestedAdminRole()]);
+            [$auditEntity,$auditId] = ['user',$db->lastInsertId()];
+            break;
+        case 'updateUser':
+        case 'deleteUser':
+        case 'resetUserPassword':
+            $id = amount('user_id',0,true);
+            $target = query($db,'SELECT id,username,is_admin,auth_revision FROM users WHERE id=? AND deleted_at IS NULL FOR UPDATE',[$id])->fetch();
+            if (!$target) throw new DomainException('La cuenta ya no está disponible.');
+            $self = (int)$target['id'] === $_SESSION['user']['id'];
+            [$auditEntity,$auditId] = ['user',$id];
+            $userDetail = $target['username'];
+            if ($action === 'deleteUser') {
+                if ($self) throw new DomainException('No podés eliminar tu propia cuenta.');
+                query($db,'UPDATE users SET deleted_at=?,auth_revision=auth_revision+1 WHERE id=?',
+                    [date('Y-m-d H:i:s'),$id]);
+            } elseif ($action === 'resetUserPassword') {
+                query($db,'UPDATE users SET password_hash=?,auth_revision=auth_revision+1 WHERE id=?',
+                    [managedPassword(),$id]);
+            } else {
+                $name = field('username',60);
+                $admin = requestedAdminRole();
+                if ($self && !$admin) throw new DomainException('Tu cuenta debe conservar el rol de administrador.');
+                query($db,'UPDATE users SET username=?,is_admin=?,auth_revision=auth_revision+1 WHERE id=?',[$name,$admin,$id]);
+                if ($name !== $target['username']) renameUserHistory($db,$target['username'],$name);
+                $userDetail = $target['username'] . ' → ' . $name . ($admin ? ' · Administrador' : ' · Operador');
+            }
+            if ($self) $updatedSession = (int)$target['auth_revision'] + 1;
             break;
         case 'changePassword':
             $current = passwordInput('current_password');
@@ -418,8 +495,9 @@ try {
             if (!$hash || !password_verify($current, $hash)) {
                 throw new DomainException('La contraseña actual es incorrecta.');
             }
-            query($db, 'UPDATE users SET password_hash=? WHERE username=?',
+            query($db, 'UPDATE users SET password_hash=?,auth_revision=auth_revision+1 WHERE username=?',
                 [passwordHash(passwordInput()),$_SESSION['user']['name']]);
+            $updatedSession = $_SESSION['auth_revision'] + 1;
             break;
         case 'createLot':
             [$photo, $type] = photoUpload();
@@ -718,6 +796,7 @@ try {
         'createWeightedSale' => field('species',80),
         'createExpense','cashAdjustment' => field('description',255),
         'createUser' => field('username',60),
+        'updateUser','deleteUser','resetUserPassword' => $userDetail,
         'createRaffle' => $raffleName,
         'saveRaffleTicket' => $ticketDetail,
         'assignSaleSeller' => $seller['username'],
@@ -733,6 +812,11 @@ try {
     query($db, 'INSERT INTO activity_log (happened_at,actor,action,entity,entity_id,detail) VALUES (?,?,?,?,?,?)',
         [date('Y-m-d H:i:s'),$_SESSION['user']['name'],$action,$auditEntity,$auditId,$detail]);
     $db->commit();
+    if ($updatedSession !== null) {
+        $_SESSION['auth_revision'] = $updatedSession;
+        $_SESSION['user'] = currentUser($db);
+        respond(['ok'=>true,'user'=>$_SESSION['user']],201);
+    }
     if ($stockAlert !== null) {
         session_write_close();
         $subject = 'Campo · Alerta de stock de forraje';

@@ -81,11 +81,14 @@ const activityNames = {
   saveOpening:'Saldos iniciales',createContribution:'Aporte',savePartner:'Guardado de socio',saveSpecies:'Guardado de especie',
   deleteSpecies:'Eliminación de especie',saveSMTP:'Configuración SMTP',saveTelegram:'Configuración de Telegram',
   saveTheme:'Cambio de tema',createUser:'Alta de usuario',changePassword:'Cambio de contraseña',
+  updateUser:'Edición de usuario',deleteUser:'Eliminación de usuario',resetUserPassword:'Restablecimiento de contraseña',
   assignSaleSeller:'Asignación de vendedor',
   editFarmSale:'Edición de reserva o venta',deleteFarmSale:'Eliminación de reserva o venta',
   createRaffle:'Creación de rifa',saveRaffleTicket:'Registro de número de rifa',
 };
-const sellerOptions = (id) => `<option value="" disabled ${id == null ? 'selected' : ''}>Sin asignar</option>` +
+const sellerOptions = (id, previousName) => `<option value="" disabled ${id == null ? 'selected' : ''}>Sin asignar</option>` +
+  (id && previousName && !state.settings.sellers.some((user) => Number(user.id) === Number(id))
+    ? `<option value="${id}" disabled selected>${escape(previousName)} (eliminado)</option>` : '') +
   state.settings.sellers.map((user) => `<option value="${user.id}" ${Number(id) === Number(user.id) ? 'selected' : ''}>
     ${escape(user.username)}</option>`).join('');
 
@@ -383,7 +386,7 @@ function animalSales() {
           ${sale.paid_by ? `<div><dt>Cobrado por</dt><dd>${escape(sale.paid_by)}</dd></div>` : ''}
         </dl>
         <label class="sale-seller">Vendedor<select data-seller-sale="${sale.id}" aria-label="Vendedor de ${escape(sale.customer || sale.species)}">
-          ${sellerOptions(sale.seller_id)}</select></label>
+          ${sellerOptions(sale.seller_id, sale.seller)}</select></label>
         ${Number(sale.weight_kg) ? `<p class="sale-total"><span>${sale.status === 'paid' ? 'Total cobrado' : 'Total a cobrar'}</span><strong>${money.format(sale.total)}</strong></p>` : ''}
         ${!Number(sale.weight_kg) && sale.estimated_total !== null ? `<p class="sale-total"><span>Total estimado</span><strong>${money.format(sale.estimated_total)}</strong></p>` : ''}
         ${sale.cancelled ? '' : sale.status === 'delivered' ? `<div class="actions sale-actions">${button('Registrar cobro', 'collectSale', sale.id, true)}</div>`
@@ -485,9 +488,14 @@ function activity() {
 }
 
 function users() {
-  return heading('Usuarios', 'Cuentas con acceso a Campo.', button('+ Nuevo usuario', 'createUser', '', true)) +
-    table(['Usuario', 'Rol'], (state.activity?.users ?? []).map((item) => [
-      escape(item.username), item.is_admin ? 'Administrador' : 'Operador',
+  const accounts = (state.activity?.users ?? []).filter((item) => !item.deleted_at);
+  return heading('Usuarios', 'Administrá las cuentas y los permisos de acceso.', button('+ Nuevo usuario', 'createUser', '', true)) +
+    table(['Usuario', 'Rol', 'Acciones'], accounts.map((item) => [
+      `<strong>${escape(item.username)}</strong>${item.id === state.session.user.id ? ' · Tu cuenta' : ''}`,
+      Number(item.is_admin) ? '<span class="badge">Administrador</span>' : 'Operador',
+      `<div class="actions">${button('Editar','updateUser',item.id)}
+        ${button('Cambiar contraseña','resetUserPassword',item.id)}
+        ${item.id === state.session.user.id ? '' : button('Eliminar','deleteUser',item.id)}</div>`,
     ]), 'Cargando usuarios…');
 }
 
@@ -871,10 +879,30 @@ function openEditor(action, id) {
         accountField('Cuenta de origen') + '<p class="wide">La transferencia ingresa en la otra cuenta.</p>';
       break;
     case 'createUser':
-      title = 'Nuevo usuario';
-      fields = input('Usuario', 'username', 'text', 'maxlength="60" autocomplete="off"') +
-        input('Contraseña', 'password', 'password', 'minlength="12" maxlength="72" autocomplete="new-password"');
+    case 'updateUser':
+    case 'resetUserPassword':
+    case 'deleteUser': {
+      const user = state.activity.users.find((item) => Number(item.id) === id);
+      const ownAccount = user?.id === state.session.user.id;
+      const credentials = input('Contraseña nueva','password','password','minlength="12" maxlength="72" autocomplete="new-password"') +
+        input('Confirmar contraseña','password_confirmation','password','minlength="12" maxlength="72" autocomplete="new-password"');
+      if (action === 'deleteUser') {
+        title = 'Eliminar usuario';
+        fields = hidden('user_id',id) + `<p class="wide">¿Eliminar el acceso de <strong>${escape(user.username)}</strong>?
+          Sus movimientos y ventas seguirán disponibles en el historial.</p>`;
+      } else if (action === 'resetUserPassword') {
+        title = 'Cambiar contraseña de ' + user.username;
+        fields = hidden('user_id',id) + credentials;
+      } else {
+        title = user ? 'Editar usuario' : 'Nuevo usuario';
+        fields = (user ? hidden('user_id',id) : '') + input('Usuario','username','text','maxlength="60" autocomplete="off"',user?.username) +
+          `<label>Rol<select name="role" required>
+            <option value="operator" ${ownAccount ? 'disabled' : ''}>Operador</option>
+            <option value="admin" ${selected(Number(user?.is_admin),1)}>Administrador</option>
+          </select></label>` + (user ? '' : credentials);
+      }
       break;
+    }
     case 'changePassword':
       title = 'Cambiar contraseña';
       fields = input('Contraseña actual','current_password','password','maxlength="72" autocomplete="current-password"') +
@@ -927,7 +955,7 @@ function openEditor(action, id) {
     if (Array.from(lotSelect.options).some((option) => option.value === lotId)) lotSelect.value = lotId;
   }
   $('#editor-status').textContent = '';
-  $('#submit-editor').textContent = action === 'deleteFarmSale' ? 'Eliminar' : action === 'deleteSpecies' ? 'Eliminar especie' : 'Guardar';
+  $('#submit-editor').textContent = ['deleteFarmSale','deleteUser'].includes(action) ? 'Eliminar' : action === 'deleteSpecies' ? 'Eliminar especie' : 'Guardar';
   $('#editor').showModal();
 }
 
@@ -949,6 +977,10 @@ $('#editor-form').addEventListener('submit', async (event) => {
   buttons.forEach((item) => { item.disabled = true; });
   try {
     const result = await api(state.editor, form);
+    if (result.user) {
+      state.session.user = result.user;
+      sessionView();
+    }
     if (state.editor === 'createContribution') state.month = form.get('date').slice(0, 7);
     $('#editor').close();
     if (state.editor === 'saveRaffleTicket') {
@@ -962,6 +994,11 @@ $('#editor-form').addEventListener('submit', async (event) => {
       cashAdjustment: `Ajuste registrado en ${accountNames[form.get('account')]}.`,
       deleteFarmSale: 'Registro eliminado.',
       deleteSpecies: 'Especie eliminada del catálogo.',
+      createUser: 'Usuario creado.',
+      updateUser: 'Usuario actualizado.',
+      deleteUser: 'Acceso eliminado.',
+      resetUserPassword: 'Contraseña actualizada.',
+      changePassword: 'Contraseña actualizada.',
       deliverSale: form.get('account') === 'pending' ? 'Entrega registrada. El cobro quedó pendiente.'
         : `Entrega registrada y cobro acreditado en ${accountNames[form.get('account')]}.`,
     };

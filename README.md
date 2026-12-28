@@ -40,7 +40,7 @@ La moneda es el peso argentino y las fechas del tablero usan la zona horaria de 
 
 ## Usuarios y actividad
 
-Cada persona debe ingresar con su propia cuenta. **Usuarios** permite al administrador crear operadores, y cada persona puede cambiar su contraseña desde el menú de su cuenta.
+Cada persona debe ingresar con su propia cuenta. En **Usuarios**, los administradores pueden crear cuentas, editar el nombre y rol, restablecer contraseñas y eliminar accesos. Eliminar una cuenta conserva su historial. El administrador actual conserva su rol y su acceso. Cada persona puede cambiar su contraseña desde el menú de su cuenta.
 
 **Actividad** muestra quién registró cada operación y cuándo. El administrador puede filtrar por usuario. Los operadores ven su propia actividad. Caja identifica quién registró cada movimiento y las tarjetas de ventas identifican quién registró la reserva, la entrega y el cobro. Los movimientos anteriores a esta función quedan con el usuario sin registrar cuando no hay datos para atribuirlos.
 

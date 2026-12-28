@@ -4,7 +4,7 @@ declare(strict_types=1);
 use PHPMailer\PHPMailer\PHPMailer;
 
 function settingsData(PDO $db, array $user): array {
-    $sellers = query($db, 'SELECT id, username FROM users ORDER BY username')->fetchAll();
+    $sellers = query($db, 'SELECT id, username FROM users WHERE deleted_at IS NULL ORDER BY username')->fetchAll();
     $theme = query($db, 'SELECT theme FROM user_preferences WHERE username=?', [$user['name']])->fetchColumn();
     $partners = query($db, 'SELECT id,name,active FROM partners ORDER BY name')->fetchAll();
     $species = query($db, 'SELECT id,name,active FROM animal_species WHERE removed=0 ORDER BY name')->fetchAll();
